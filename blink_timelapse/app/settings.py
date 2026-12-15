@@ -19,6 +19,7 @@ DEFAULT_OPTIONS: dict[str, Any] = {
     "max_width": 0,
     "video_codec": "h264",
     "video_crf": 14,
+    "video_retention_days": 30,
     "delete_frames_after_video": False,
     "retention_days": 7,
     "prune_frames": False,
@@ -68,6 +69,7 @@ class Settings:
     max_width: int = 0
     video_codec: str = "h264"
     video_crf: int = 14
+    video_retention_days: int = 30
     delete_frames_after_video: bool = False
     retention_days: int = 7
     prune_frames: bool = False
@@ -92,6 +94,7 @@ class Settings:
             max_width=_option(options, "max_width", int),
             video_codec=_option(options, "video_codec", str),
             video_crf=_option(options, "video_crf", int),
+            video_retention_days=_option(options, "video_retention_days", int),
             delete_frames_after_video=_option(options, "delete_frames_after_video", bool),
             retention_days=_option(options, "retention_days", int),
             prune_frames=_option(options, "prune_frames", bool),
@@ -146,6 +149,8 @@ class Settings:
             raise ValueError("Option 'video_codec' must be h264 or h265")
         if not 1 <= self.video_crf <= 51:
             raise ValueError("Option 'video_crf' must be between 1 and 51")
+        if not 0 <= self.video_retention_days <= 3650:
+            raise ValueError("Option 'video_retention_days' must be between 0 and 3650")
         if not 1 <= self.retention_days <= 3650:
             raise ValueError("Option 'retention_days' must be between 1 and 3650")
         if not 1 <= self.scan_interval_minutes <= 1440:

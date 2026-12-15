@@ -23,6 +23,7 @@ class StateStore:
             "media_mount_name": media_mount_name,
             "pairs": {},
             "mount_notified": False,
+            "video_rotation": {},
         }
 
     def load(self, media_mount_name: str) -> dict[str, Any]:
@@ -44,6 +45,14 @@ class StateStore:
             _LOGGER.warning("Ignoring state file with non-object content: %s", self.path)
             return self.fresh(media_mount_name)
 
+        state = self.fresh(media_mount_name)
+        raw_rotation = data.get("video_rotation")
+        if isinstance(raw_rotation, dict):
+            state["video_rotation"] = {
+                key: dict(value) for key, value in raw_rotation.items()
+                if isinstance(key, str) and isinstance(value, dict)
+            }
+
         old_mount = data.get("media_mount_name")
         if old_mount != media_mount_name:
             if old_mount:
@@ -52,7 +61,7 @@ class StateStore:
                     old_mount,
                     media_mount_name,
                 )
-            return self.fresh(media_mount_name)
+            return state
 
         raw_pairs = data.get("pairs")
         pairs: dict[str, dict[str, Any]] = {}
@@ -61,12 +70,9 @@ class StateStore:
                 if isinstance(key, str) and isinstance(value, dict):
                     pairs[key] = dict(value)
 
-        return {
-            "version": STATE_VERSION,
-            "media_mount_name": media_mount_name,
-            "pairs": pairs,
-            "mount_notified": bool(data.get("mount_notified", False)),
-        }
+        state["pairs"] = pairs
+        state["mount_notified"] = bool(data.get("mount_notified", False))
+        return state
 
     def save(self, state: dict[str, Any]) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)

@@ -145,6 +145,31 @@ def scan_completed_local_finals(
     return pairs
 
 
+def daily_videos(
+    directory: Path, camera: str | None, today: date,
+) -> dict[date, Path]:
+    """Read only final, app-named files for one camera."""
+    videos = {}
+    with os.scandir(directory) as entries:
+        for entry in entries:
+            if camera is None:
+                if not entry.name.endswith(".mp4"):
+                    continue
+                date_text = entry.name[:-4]
+            else:
+                match = LOCAL_FINAL_NAME_RE.fullmatch(entry.name)
+                if not match or match.group("camera") != camera:
+                    continue
+                date_text = match.group("date")
+            try:
+                day = date.fromisoformat(date_text)
+            except ValueError:
+                continue
+            if day.isoformat() == date_text and day < today and entry.is_file(follow_symlinks=False):
+                videos[day] = Path(entry.path)
+    return videos
+
+
 def mount_is_live(mount_root: Path, require_live_mount: bool = True) -> bool:
     try:
         if not mount_root.is_dir():
@@ -171,6 +196,7 @@ def probe_video(
     *,
     expected_frames: int | None = None,
     expected_codec: str | None = None,
+    first_packet_only: bool = False,
     max_width: int | None = None,
     timeout: float = _FFPROBE_TIMEOUT_SECONDS,
 ) -> VideoInfo | None:
@@ -184,6 +210,7 @@ def probe_video(
         "-select_streams",
         "v:0",
         "-count_packets",
+        *(["-read_intervals", "%+#1"] if first_packet_only else []),
         "-show_entries",
         "stream=codec_name,pix_fmt,width,height,nb_read_packets:format=duration",
         "-of",

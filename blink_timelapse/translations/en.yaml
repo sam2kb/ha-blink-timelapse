@@ -26,6 +26,9 @@ configuration:
   video_crf:
     name: "Video quality (CRF)"
     description: "Lower values retain more detail and generally produce larger videos."
+  video_retention_days:
+    name: "Daily videos to keep per camera"
+    description: "After a new daily video is verified, remove older daily videos beyond this count. Enter 0 to keep all videos."
   delete_frames_after_video:
     name: "Delete frames after verified video"
     description: "Remove source JPEGs once the local or published video is verified."

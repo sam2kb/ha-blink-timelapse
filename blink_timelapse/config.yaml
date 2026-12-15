@@ -1,5 +1,5 @@
 name: "Blink Time-Lapse"
-version: "0.3.0"
+version: "0.3.1"
 slug: "blink_timelapse"
 description: "Capture Blink snapshots and turn each completed day into a time-lapse."
 arch:
@@ -25,6 +25,7 @@ options:
   max_width: 0
   video_codec: "h264"
   video_crf: 14
+  video_retention_days: 30
   delete_frames_after_video: false
   retention_days: 7
   prune_frames: false
@@ -42,6 +43,7 @@ schema:
   max_width: "int(0,3840)"
   video_codec: "list(h264|h265)"
   video_crf: "int(1,51)"
+  video_retention_days: "int(0,3650)"
   delete_frames_after_video: "bool"
   retention_days: "int(1,3650)"
   prune_frames: "bool"

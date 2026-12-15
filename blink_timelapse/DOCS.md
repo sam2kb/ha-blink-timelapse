@@ -19,7 +19,11 @@ H.264 plays on a wider range of Home Assistant clients. H.265 uses the `hvc1` MP
 
 Existing valid videos are kept when you change the codec, width cap, or CRF. The new settings apply on the next encode.
 
-## Cleanup
+## Video retention
+
+The app keeps the latest 30 days with a finished video for each camera. Saving and verifying the 31st daily video removes the oldest in that camera's output. In mount mode, rotation waits for a verified copy on the share. Set **Daily videos to keep per camera** to 0 for unlimited retention. JPEGs and preview clips have separate retention rules.
+
+## Frame cleanup
 
 **Delete frames after verified video** removes JPEGs from a known encode after the local MP4 passes verification, or after the verified publish in mount mode. Frames added or replaced after encoding are kept. This option is off by default.
 
@@ -38,6 +42,7 @@ The legacy **Prune older published frames** option only applies in mount mode. I
 | Maximum video width | 0 | Keep native resolution, or set an even width limit from 16 to 3840 |
 | Video codec | H.264 | H.264 or H.265 |
 | Video quality (CRF) | 14 | Lower values retain more detail |
+| Daily videos to keep per camera | 30 | Number of saved daily videos per camera. Use 0 for unlimited retention. |
 | Delete frames after verified video | Off | Remove source JPEGs used in a verified video |
 | Prune older published frames | Off | Apply the mount-only retention policy |
 | Frame retention days | 7 | Age threshold for legacy mount pruning |

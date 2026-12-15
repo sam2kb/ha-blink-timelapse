@@ -319,6 +319,59 @@ class WorkerTests(unittest.TestCase):
         self.assertTrue(all(not path.exists() for path in frames[1:]))
         self.assertIsNotNone(probe_video(helpers.FFPROBE, self._dest(helpers.YESTERDAY, "blink_front")))
 
+    def test_rotates_only_after_the_31st_local_video_and_skips_retired_frames(self) -> None:
+        settings = helpers.make_settings(self.tmp, output_mode="local")
+        worker = helpers.make_worker(settings, self.ha)
+        oldest = helpers.TODAY - timedelta(days=31)
+        helpers.make_frames(settings, oldest, "blink_front", 3)
+        worker.run_once(now=helpers.NOW)
+        original = self._local(oldest, "blink_front")
+        encoded = original.read_bytes()
+        for offset in range(1, 30):
+            self._local(oldest + timedelta(days=offset), "blink_front").write_bytes(encoded)
+        other_camera = self._local(oldest, "blink_other")
+        other_camera.write_bytes(encoded)
+
+        worker.run_once(now=helpers.NOW)
+        self.assertTrue(original.exists())
+        helpers.make_frames(settings, helpers.YESTERDAY, "blink_front", 3)
+        worker.run_once(now=helpers.NOW)
+
+        self.assertFalse(original.exists())
+        self.assertTrue(other_camera.exists())
+        self.assertTrue(self._local(oldest + timedelta(days=1), "blink_front").exists())
+        self.assertTrue(self._local(helpers.YESTERDAY, "blink_front").exists())
+        self.assertEqual(len(list(settings.out_dir.glob("*_blink_front.mp4"))), 30)
+
+        helpers.make_worker(settings, self.ha).run_once(now=helpers.NOW)
+        self.assertFalse(original.exists())
+
+    def test_rotates_mount_videos_only_after_verified_publish(self) -> None:
+        offline = helpers.make_settings(self.tmp, video_retention_days=1, require_live_mount=True)
+        online = helpers.make_settings(self.tmp, video_retention_days=1)
+        old_date = helpers.TODAY - timedelta(days=2)
+        helpers.make_frames(online, old_date, "blink_front", 3)
+        helpers.make_worker(online, self.ha).run_once(now=helpers.NOW)
+        older = self._dest(old_date, "blink_front")
+        self.assertTrue(older.exists())
+
+        helpers.make_frames(offline, helpers.YESTERDAY, "blink_front", 3)
+        helpers.make_worker(offline, self.ha).run_once(now=helpers.NOW)
+        self.assertTrue(older.exists())
+        self.assertTrue(self._local(helpers.YESTERDAY, "blink_front").exists())
+
+        helpers.make_worker(online, self.ha).run_once(now=helpers.NOW)
+        self.assertFalse(older.exists())
+        self.assertTrue(self._dest(helpers.YESTERDAY, "blink_front").exists())
+
+    def test_unlimited_video_retention_keeps_old_videos(self) -> None:
+        settings = helpers.make_settings(self.tmp, output_mode="local", video_retention_days=0)
+        old_date = helpers.TODAY - timedelta(days=45)
+        helpers.make_frames(settings, old_date, "blink_front", 3)
+        helpers.make_frames(settings, helpers.YESTERDAY, "blink_front", 3)
+        helpers.make_worker(settings, self.ha).run_once(now=helpers.NOW)
+        self.assertTrue(self._local(old_date, "blink_front").exists())
+
     def test_prune_is_opt_in(self) -> None:
         old_date = helpers.TODAY - timedelta(days=10)
         frames = helpers.make_frames(

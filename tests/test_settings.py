@@ -17,6 +17,7 @@ class SettingsTests(unittest.TestCase):
         self.assertEqual(settings.min_frames, 12)
         self.assertEqual(settings.max_width, 0)
         self.assertEqual(settings.video_crf, 14)
+        self.assertEqual(settings.video_retention_days, 30)
         self.assertEqual(settings.retention_days, 7)
         self.assertFalse(settings.prune_frames)
         self.assertEqual(settings.scan_interval_minutes, 5)
@@ -38,6 +39,7 @@ class SettingsTests(unittest.TestCase):
             "max_width",
             "video_codec",
             "video_crf",
+            "video_retention_days",
             "delete_frames_after_video",
             "retention_days",
             "prune_frames",
@@ -59,6 +61,7 @@ class SettingsTests(unittest.TestCase):
             {"video_codec": "mjpeg"},
             {"video_crf": 0},
             {"video_crf": 52},
+            {"video_retention_days": -1},
             {"retention_days": 0},
             {"scan_interval_minutes": 0},
             {"encode_timeout_seconds": 5},

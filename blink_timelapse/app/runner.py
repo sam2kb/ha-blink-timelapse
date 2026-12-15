@@ -48,6 +48,7 @@ def main() -> int:
         return 1
 
     logging.getLogger().setLevel(settings.log_level.upper())
+    _LOGGER.info("Video retention per camera: %s", settings.video_retention_days or "unlimited")
     _LOGGER.info(
         "Configuration: output_mode=%s mount=%s fps=%s min_frames=%s max_width=%s video_codec=%s video_crf=%s "
         "retention_days=%s prune_frames=%s scan_interval_minutes=%s",

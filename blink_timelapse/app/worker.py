@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import date, datetime
 import logging
 import os
+import re
 from pathlib import Path
 import threading
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -12,6 +13,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from .media import (
     Frame,
     MediaError,
+    daily_videos,
     encode_video,
     frame_identity,
     mount_is_live,
@@ -126,6 +128,7 @@ class Worker:
                         )
                     except Exception:
                         _LOGGER.exception("Could not record the worker failure")
+            self._rotate_pending_videos(today)
         finally:
             self._save_if_dirty()
 
@@ -208,6 +211,11 @@ class Worker:
         today: date,
     ) -> None:
         date_iso = frame_date.isoformat()
+        rotation = self._state["video_rotation"].get(self._rotation_key(camera), {})
+        retired = rotation.get("retired_through")
+        if isinstance(retired, str) and date_iso <= retired:
+            return
+
         key = self._pair_key(frame_date, camera)
         frame_count = len(frames)
         state_pairs = self._state["pairs"]
@@ -319,6 +327,8 @@ class Worker:
                 )
                 return
 
+            if self.settings.output_mode == "local":
+                self._record_video_save(frame_date, camera)
             self._set_pair_fields(
                 key,
                 encoded_inputs={
@@ -398,6 +408,7 @@ class Worker:
             )
             return
 
+        self._record_video_save(frame_date, camera)
         _LOGGER.info(
             "Published %s %s (%s)",
             frame_date.isoformat(),
@@ -414,6 +425,87 @@ class Worker:
             mount_ready=True,
             published_sha256=outcome.sha256,
         )
+
+    def _rotation_key(self, camera: str) -> str:
+        root = "local" if self.settings.output_mode == "local" else self.settings.media_mount_name
+        return f"{self.settings.output_mode}|{root}|{camera}"
+
+    def _record_video_save(self, frame_date: date, camera: str) -> None:
+        if not self.settings.video_retention_days:
+            return
+        record = self._state["video_rotation"].setdefault(self._rotation_key(camera), {})
+        pending = record.get("pending")
+        record["pending"] = max(pending if isinstance(pending, str) else "", frame_date.isoformat())
+        self._dirty = True
+
+    def _rotation_directory(self, camera: str) -> Path | None:
+        if self.settings.output_mode == "local":
+            paths = (self.settings.base_dir, self.settings.out_dir)
+        else:
+            if not self._mount_ready():
+                return None
+            paths = (self.settings.mount_root, self.settings.dest_root, self.settings.dest_root / camera)
+        return None if any(path.is_symlink() for path in paths) else paths[-1]
+
+    def _rotate_pending_videos(self, today: date) -> None:
+        limit = self.settings.video_retention_days
+        if not limit:
+            return
+        for key, record in self._state["video_rotation"].items():
+            camera = key.rsplit("|", 1)[-1]
+            if (
+                self.stop_event.is_set() or not record.get("pending")
+                or not re.fullmatch(r"[a-z0-9_]+", camera) or key != self._rotation_key(camera)
+            ):
+                continue
+            try:
+                self._rotate_camera_videos(camera, record, today, limit)
+            except (OSError, ValueError) as exc:
+                _LOGGER.warning("Could not rotate videos for %s: %s", camera, exc)
+
+    def _rotate_camera_videos(self, camera: str, record: dict, today: date, limit: int) -> None:
+        directory = self._rotation_directory(camera)
+        if directory is None:
+            return
+        local_camera = camera if self.settings.output_mode == "local" else None
+        videos = daily_videos(directory, local_camera, today)
+        if len(videos) > limit:
+            anchor = date.fromisoformat(record["pending"])
+            anchor_path = videos.get(anchor)
+            if anchor_path is None or probe_video(self.ffprobe_bin, anchor_path) is None:
+                return
+
+            retained = []
+            for day in sorted(videos, reverse=True):
+                if day == anchor or probe_video(
+                    self.ffprobe_bin, videos[day], first_packet_only=True
+                ) is not None:
+                    retained.append(day)
+                    if len(retained) == limit:
+                        break
+            expired = []
+            if len(retained) == limit:
+                expired = [day for day in sorted(videos) if day < retained[-1]]
+            if expired:
+                previous = record.get("retired_through")
+                record["retired_through"] = max(
+                    previous if isinstance(previous, str) else "", expired[-1].isoformat()
+                )
+                record["pending"] = retained[0].isoformat()
+                self._dirty = True
+                self._save_if_dirty()
+                if self._dirty:
+                    return
+
+                for day in expired:
+                    if self.stop_event.is_set() or self._rotation_directory(camera) != directory:
+                        return
+                    path = videos[day]
+                    if not path.is_symlink():
+                        path.unlink(missing_ok=True)
+                        _LOGGER.info("Removed oldest daily video for %s: %s", camera, day)
+        record.pop("pending", None)
+        self._dirty = True
 
     def _mark_published(
         self,
