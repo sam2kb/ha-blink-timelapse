@@ -12,17 +12,15 @@ from typing import Any, Mapping
 DEFAULT_OPTIONS: dict[str, Any] = {
     "capture_cameras": [],
     "capture_interval_minutes": 10,
-    "output_mode": "mount",
-    "media_mount_name": "truenas",
+    "output_mode": "local",
+    "media_mount_name": "",
     "fps": 10,
     "min_frames": 12,
     "max_width": 0,
-    "video_codec": "h264",
+    "video_codec": "h265",
     "video_crf": 14,
     "video_retention_days": 30,
-    "delete_frames_after_video": False,
-    "retention_days": 7,
-    "prune_frames": False,
+    "delete_frames_after_video": True,
     "scan_interval_minutes": 5,
     "encode_timeout_seconds": 120,
     "log_level": "info",
@@ -60,19 +58,17 @@ def _option(options: Mapping[str, Any], key: str, expected: type) -> Any:
 
 @dataclass(frozen=True)
 class Settings:
-    media_mount_name: str = "truenas"
-    output_mode: str = "mount"
+    media_mount_name: str = ""
+    output_mode: str = "local"
     capture_cameras: tuple[str, ...] = ()
     capture_interval_minutes: int = 10
     fps: int = 10
     min_frames: int = 12
     max_width: int = 0
-    video_codec: str = "h264"
+    video_codec: str = "h265"
     video_crf: int = 14
     video_retention_days: int = 30
-    delete_frames_after_video: bool = False
-    retention_days: int = 7
-    prune_frames: bool = False
+    delete_frames_after_video: bool = True
     scan_interval_minutes: int = 5
     encode_timeout_seconds: int = 120
     log_level: str = "info"
@@ -96,8 +92,6 @@ class Settings:
             video_crf=_option(options, "video_crf", int),
             video_retention_days=_option(options, "video_retention_days", int),
             delete_frames_after_video=_option(options, "delete_frames_after_video", bool),
-            retention_days=_option(options, "retention_days", int),
-            prune_frames=_option(options, "prune_frames", bool),
             scan_interval_minutes=_option(options, "scan_interval_minutes", int),
             encode_timeout_seconds=_option(options, "encode_timeout_seconds", int),
             log_level=_option(options, "log_level", str),
@@ -133,8 +127,10 @@ class Settings:
             raise ValueError("Option 'capture_interval_minutes' must be between 1 and 60")
         if self.output_mode not in ("local", "mount"):
             raise ValueError("Option 'output_mode' must be local or mount")
-        if not isinstance(self.media_mount_name, str) or not _MOUNT_NAME_RE.fullmatch(
-            self.media_mount_name
+        if self.output_mode == "mount" and not self.media_mount_name:
+            raise ValueError("Set 'media_mount_name' to a Home Assistant Media share in mount mode")
+        if not isinstance(self.media_mount_name, str) or (
+            self.media_mount_name and not _MOUNT_NAME_RE.fullmatch(self.media_mount_name)
         ):
             raise ValueError(
                 "Option 'media_mount_name' must use only letters, digits, and underscores"
@@ -151,8 +147,6 @@ class Settings:
             raise ValueError("Option 'video_crf' must be between 1 and 51")
         if not 0 <= self.video_retention_days <= 3650:
             raise ValueError("Option 'video_retention_days' must be between 0 and 3650")
-        if not 1 <= self.retention_days <= 3650:
-            raise ValueError("Option 'retention_days' must be between 1 and 3650")
         if not 1 <= self.scan_interval_minutes <= 1440:
             raise ValueError("Option 'scan_interval_minutes' must be between 1 and 1440")
         if not 10 <= self.encode_timeout_seconds <= 3600:

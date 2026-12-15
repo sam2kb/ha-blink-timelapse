@@ -226,24 +226,8 @@ class WorkerTests(unittest.TestCase):
             "published",
         )
 
-    def test_prune_frames_when_enabled(self) -> None:
-        old_date = helpers.TODAY - timedelta(days=10)
-        settings = helpers.make_settings(
-            self.tmp,
-            prune_frames=True,
-            retention_days=7,
-        )
-        settings.mount_root.mkdir(parents=True, exist_ok=True)
-        frames = helpers.make_frames(settings, old_date, "blink_front", 3)
-        worker = helpers.make_worker(settings, self.ha)
-        worker.run_once(now=helpers.NOW)
-
-        self.assertTrue(self._dest(old_date, "blink_front").is_file())
-        self.assertTrue(all(not frame.exists() for frame in frames))
-        self.assertEqual(self.ha.notifications, [])
-
     def test_local_mode_keeps_video_and_needs_no_mount(self) -> None:
-        settings = helpers.make_settings(self.tmp, output_mode="local", prune_frames=True)
+        settings = helpers.make_settings(self.tmp, output_mode="local")
         old_date = helpers.TODAY - timedelta(days=10)
         frames = helpers.make_frames(settings, old_date, "blink_front", 3)
         worker = helpers.make_worker(settings, self.ha)
@@ -279,7 +263,7 @@ class WorkerTests(unittest.TestCase):
         for frame in original:
             frame.unlink()
 
-        settings = helpers.make_settings(self.tmp, fps=12, prune_frames=True)
+        settings = helpers.make_settings(self.tmp, fps=12, delete_frames_after_video=True)
         frames = helpers.make_frames(settings, old_date, "blink_front", 4)
         helpers.make_worker(helpers.make_settings(
             self.tmp, fps=12, output_mode="local",
@@ -372,7 +356,7 @@ class WorkerTests(unittest.TestCase):
         helpers.make_worker(settings, self.ha).run_once(now=helpers.NOW)
         self.assertTrue(self._local(old_date, "blink_front").exists())
 
-    def test_prune_is_opt_in(self) -> None:
+    def test_can_keep_frames_after_video(self) -> None:
         old_date = helpers.TODAY - timedelta(days=10)
         frames = helpers.make_frames(
             self.settings,

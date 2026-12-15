@@ -2,11 +2,13 @@
 
 ## Capture
 
-Add Blink camera entity IDs to **Blink camera entities** in the order you want them captured. An empty list lets the app process snapshots prepared elsewhere. Pause any separate schedule that triggers the same cameras.
+Add Blink camera entity IDs to **Blink camera entities** in the order you want them captured. An empty list turns scheduled capture off. Pause any separate schedule that triggers the same cameras.
 
 During a capture round the app skips unavailable cameras, requests a still, and saves it without recompressing the JPEG. It waits five seconds before saving each still and thirty seconds between camera requests. If a round is still running when the next one is due, the app skips that interval.
 
-New stills use `/media/blink_timelapse/frames/<camera>/YYYYMMDD_<epoch>.jpg`. The folder name is the entity ID without `camera.`. Existing flat files named `YYYYMMDD_<camera>_<epoch>.jpg` are also recognized.
+Start with about one minute per active camera. Set 10 minutes for 10 cameras, for example. The 30-second stagger and five-second still delay leave part of that minute for the camera and Blink service to respond. Increase the interval if rounds skip, requests fail, or you want longer battery life. This is a scheduling guideline. [Home Assistant's Blink integration](https://www.home-assistant.io/integrations/blink/#configuration)
+
+New stills use `/media/blink_timelapse/frames/<camera>/YYYYMMDD_<epoch>.jpg`. The folder name is the entity ID without `camera.`.
 
 ## Video and storage
 
@@ -15,7 +17,7 @@ The worker processes dates before today in Home Assistant's timezone and catches
 - **Local** keeps MP4s at `/media/blink_timelapse/out/YYYY-MM-DD_<camera>.mp4`.
 - **Mount** publishes to `/media/<mount>/blink_timelapse/<camera>/YYYY-MM-DD.mp4`. Configure the share in **Settings > System > Storage** using **Media**. The app keeps the local MP4 until it verifies the published copy. It retries outages and keeps both copies if an existing destination video differs.
 
-H.264 plays on a wider range of Home Assistant clients. H.265 uses the `hvc1` MP4 tag. The browser or device must support HEVC. The default settings retain native resolution and favor image detail over file size. Lower CRF values retain more detail and usually produce larger files. MJPEG or PNG source files supplied by another tool should be converted to JPEG before placing them in the capture folder.
+H.265 is the default. It uses the `hvc1` MP4 tag and requires an HEVC-capable player. Choose H.264 for broader playback support. The app keeps the camera resolution by default. Lower CRF values retain more detail and usually produce larger files.
 
 Existing valid videos are kept when you change the codec, width cap, or CRF. The new settings apply on the next encode.
 
@@ -25,27 +27,23 @@ The app keeps the latest 30 days with a finished video for each camera. Saving a
 
 ## Frame cleanup
 
-**Delete frames after verified video** removes JPEGs from a known encode after the local MP4 passes verification, or after the verified publish in mount mode. Frames added or replaced after encoding are kept. This option is off by default.
-
-The legacy **Prune older published frames** option only applies in mount mode. It uses **Frame retention days** and checks that the remote video still matches the recorded publication. Immediate cleanup takes precedence when enabled. Corrupt or incomplete days keep their frames.
+**Delete frames after verified video** is on by default. It removes only the JPEGs used in the video, after the local MP4 or published copy passes verification. Frames from incomplete days, failed encodes, or failed publishes stay available for retry.
 
 ## Settings
 
 | Setting | Default | Purpose |
 |---|---|---|
 | Blink camera entities | Empty | Camera entities in capture order |
-| Capture interval | 10 minutes | Time between capture rounds |
-| Video destination | Mount | Keep videos locally or publish to a Media share |
-| Media mount name | `truenas` | Name configured in Home Assistant Storage |
+| Capture interval | 10 minutes | Time between rounds. Start with about one minute per active camera. |
+| Video destination | Local | Keep videos in Home Assistant Media, or select mount for network storage |
+| Media mount name | Blank | Required only in mount mode. Use the name configured in Home Assistant Storage. |
 | Playback speed | 10 fps | Number of snapshots shown per second |
 | Minimum frames | 12 | Smallest full-day frame count to encode |
 | Maximum video width | 0 | Keep native resolution, or set an even width limit from 16 to 3840 |
-| Video codec | H.264 | H.264 or H.265 |
+| Video codec | H.265 | Choose H.264 for broader playback support. |
 | Video quality (CRF) | 14 | Lower values retain more detail |
 | Daily videos to keep per camera | 30 | Number of saved daily videos per camera. Use 0 for unlimited retention. |
-| Delete frames after verified video | Off | Remove source JPEGs used in a verified video |
-| Prune older published frames | Off | Apply the mount-only retention policy |
-| Frame retention days | 7 | Age threshold for legacy mount pruning |
+| Delete frames after verified video | On | Remove source JPEGs used in a verified video |
 | Scan interval | 5 minutes | Check for finished days and retry failures |
 | Encode timeout | 120 seconds | Time allowed for one camera-day encode |
 | Log level | Info | Amount of detail shown in the log |

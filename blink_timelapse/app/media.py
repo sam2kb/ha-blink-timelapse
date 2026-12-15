@@ -501,28 +501,28 @@ def frame_identity(path: Path) -> list[int] | None:
     return [info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns]
 
 
-def prune_frames(
+def delete_verified_frames(
     ffprobe_bin: str,
     destination: Path,
     frames: Sequence[Frame],
-    published_sha256: str,
+    video_sha256: str,
     *,
     expected_frames: int | None = None,
 ) -> int:
     count = expected_frames if expected_frames is not None else len(frames)
     if probe_video(ffprobe_bin, destination, expected_frames=count) is None:
         _LOGGER.warning(
-            "Not pruning frames because the destination video is missing or invalid: %s",
+            "Keeping frames because the destination video is missing or invalid: %s",
             destination,
         )
         return 0
 
     try:
-        if sha256_file(destination) != published_sha256:
-            _LOGGER.warning("Not pruning frames because the destination video changed: %s", destination)
+        if sha256_file(destination) != video_sha256:
+            _LOGGER.warning("Keeping frames because the destination video changed: %s", destination)
             return 0
     except OSError as exc:
-        _LOGGER.warning("Not pruning frames because the destination could not be read: %s", exc)
+        _LOGGER.warning("Keeping frames because the destination could not be read: %s", exc)
         return 0
 
     deleted = 0
@@ -545,7 +545,7 @@ def find_video_tools() -> tuple[str, str]:
     return ffmpeg_bin, ffprobe_bin
 
 
-def verify_encoder(ffmpeg_bin: str, video_codec: str = "h264") -> None:
+def verify_encoder(ffmpeg_bin: str, video_codec: str) -> None:
     try:
         result = subprocess.run(
             [ffmpeg_bin, "-hide_banner", "-encoders"],

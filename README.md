@@ -10,14 +10,14 @@ A Home Assistant app that captures stills from Blink cameras and turns each comp
 
 1. Set up the [Blink integration](https://www.home-assistant.io/integrations/blink/) and note your camera entity IDs.
 2. Click the button above, confirm **Add**, then install **Blink Time-Lapse** from the app store. Supervisor builds the app for amd64 or aarch64.
-3. Under **Configuration**, add your Blink camera entities and choose **local** output for playback in Home Assistant Media. Select **mount** to publish to a Home Assistant Media share.
+3. Under **Configuration**, add your Blink camera entities. Local output is ready to use in Home Assistant Media. Select **mount** and enter a Media share name if you want network storage.
 4. Start the app. Disable any automation that already triggers the same cameras to avoid duplicate requests.
 
 New snapshots appear in `/media/blink_timelapse/frames/<camera>`. After midnight in your Home Assistant timezone, the app processes completed days. Local videos appear under **Media > My media > blink_timelapse > out**.
 
-The app keeps the camera's resolution by default. Choose H.264 for broad playback support or H.265 for more efficient compression on compatible devices. The app keeps the latest 30 daily videos per camera by default. **Delete frames after verified video** frees space by removing JPEGs once the MP4 has been checked.
+The defaults are H.265 at the camera resolution, 30 daily videos per camera, and JPEG cleanup after the MP4 is verified. Choose H.264 if your player lacks H.265 support.
 
-Read the [app documentation](blink_timelapse/DOCS.md) for storage, quality, cleanup, and recovery settings.
+Start with about one minute of capture interval per active camera. For example, set 10 minutes for 10 cameras. The [app documentation](blink_timelapse/DOCS.md#capture) explains how to adjust the interval.
 
 ## Development
 

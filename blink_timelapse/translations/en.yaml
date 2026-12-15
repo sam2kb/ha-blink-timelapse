@@ -4,13 +4,13 @@ configuration:
     description: "Camera entity IDs in capture order. Leave empty to use snapshots from another source."
   capture_interval_minutes:
     name: "Capture interval"
-    description: "Minutes between capture rounds. The app captures one camera at a time."
+    description: "Minutes between rounds. Start with about one minute per active camera, such as 10 minutes for 10 cameras."
   output_mode:
     name: "Video destination"
     description: "Use local for Home Assistant Media or mount to publish to a network Media share."
   media_mount_name:
     name: "Media mount name"
-    description: "Name shown under Settings > System > Storage. Used in mount mode."
+    description: "Leave blank for local output. In mount mode, enter the Media share name shown under Settings > System > Storage."
   fps:
     name: "Playback speed"
     description: "Number of snapshots shown per second."
@@ -22,7 +22,7 @@ configuration:
     description: "Enter 0 for native resolution, or an even width from 16 to 3840."
   video_codec:
     name: "Video codec"
-    description: "H.264 works on more players. H.265 is more efficient and requires HEVC support."
+    description: "H.265 is the default and requires HEVC playback support. Choose H.264 for wider compatibility."
   video_crf:
     name: "Video quality (CRF)"
     description: "Lower values retain more detail and generally produce larger videos."
@@ -32,12 +32,6 @@ configuration:
   delete_frames_after_video:
     name: "Delete frames after verified video"
     description: "Remove source JPEGs once the local or published video is verified."
-  retention_days:
-    name: "Frame retention days"
-    description: "Age threshold for mount-only pruning."
-  prune_frames:
-    name: "Prune older published frames"
-    description: "Remove older frames after verifying the copy on the Media share."
   scan_interval_minutes:
     name: "Scan interval"
     description: "Minutes between checks for completed days and retries."

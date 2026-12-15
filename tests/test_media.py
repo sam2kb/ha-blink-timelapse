@@ -11,7 +11,7 @@ from app.media import (
     encode_video,
     probe_video,
     mount_is_live,
-    prune_frames,
+    delete_verified_frames,
     scan_completed_frames,
     scan_completed_local_finals,
 )
@@ -111,7 +111,7 @@ class ScanAndMountTests(unittest.TestCase):
         self.assertFalse(mount_is_live(missing, require_live_mount=False))
 
     @unittest.skipUnless(helpers.FFPROBE, "ffprobe is required")
-    def test_prune_refuses_missing_destination(self) -> None:
+    def test_cleanup_refuses_missing_video(self) -> None:
         frame = self._frame("20261214_blink_front_100.jpg")
         from app.media import Frame
 
@@ -125,7 +125,7 @@ class ScanAndMountTests(unittest.TestCase):
         ]
         missing_destination = self.settings.dest_root / "blink_front" / "2026-12-14.mp4"
         self.assertEqual(
-            prune_frames(helpers.FFPROBE, missing_destination, frames, "unused"),
+            delete_verified_frames(helpers.FFPROBE, missing_destination, frames, "unused"),
             0,
         )
         self.assertTrue(frame.exists())

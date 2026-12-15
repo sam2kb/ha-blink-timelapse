@@ -18,7 +18,7 @@ from .media import (
     frame_identity,
     mount_is_live,
     probe_video,
-    prune_frames,
+    delete_verified_frames,
     publish_video,
     scan_completed_frames,
     scan_completed_local_finals,
@@ -110,7 +110,6 @@ class Worker:
                         camera,
                         frames,
                         mount_ready,
-                        today,
                     )
                 except Exception:
                     _LOGGER.exception(
@@ -208,7 +207,6 @@ class Worker:
         camera: str,
         frames: list[Frame],
         mount_ready: bool,
-        today: date,
     ) -> None:
         date_iso = frame_date.isoformat()
         rotation = self._state["video_rotation"].get(self._rotation_key(camera), {})
@@ -233,14 +231,8 @@ class Worker:
             and (not mount_ready or dest_path.is_file())
         ):
             self._clear_pair_notification(key, frame_date, camera)
-            self._maybe_prune(
-                frame_date,
-                camera,
-                frames,
-                today,
-                mount_ready,
-                entry.get("published_sha256"),
-            )
+            if mount_ready and self._mount_ready():
+                self._delete_encoded_inputs(key, dest_path, frames)
             return
 
         if (
@@ -269,7 +261,6 @@ class Worker:
                     local_path,
                     dest_path,
                     frames,
-                    today,
                 )
             else:
                 self._mark_waiting(key, frame_date, camera, frame_count)
@@ -285,15 +276,7 @@ class Worker:
             )
             if local_exists:
                 self._remove_invalid_local(local_path)
-            self._mark_published(
-                key,
-                frame_count,
-                frame_date,
-                camera,
-                frames,
-                today,
-                mount_ready,
-            )
+            self._mark_published(key, frame_date, camera, frames)
             return
 
         if frame_count >= self.settings.min_frames and frames:
@@ -349,7 +332,6 @@ class Worker:
                     local_path,
                     dest_path,
                     frames,
-                    today,
                 )
             else:
                 self._mark_waiting(key, frame_date, camera, frame_count)
@@ -384,7 +366,6 @@ class Worker:
         local_path: Path,
         dest_path: Path,
         frames: list[Frame],
-        today: date,
     ) -> None:
         if not self._mount_ready():
             self._notify_mount_missing()
@@ -415,16 +396,7 @@ class Worker:
             camera,
             outcome.status,
         )
-        self._mark_published(
-            key,
-            frame_count,
-            frame_date,
-            camera,
-            frames,
-            today,
-            mount_ready=True,
-            published_sha256=outcome.sha256,
-        )
+        self._mark_published(key, frame_date, camera, frames)
 
     def _rotation_key(self, camera: str) -> str:
         root = "local" if self.settings.output_mode == "local" else self.settings.media_mount_name
@@ -508,31 +480,12 @@ class Worker:
         self._dirty = True
 
     def _mark_published(
-        self,
-        key: str,
-        frame_count: int,
-        frame_date: date,
-        camera: str,
-        frames: list[Frame],
-        today: date,
-        mount_ready: bool,
-        published_sha256: str | None = None,
+        self, key: str, frame_date: date, camera: str, frames: list[Frame]
     ) -> None:
-        self._set_pair_fields(
-            key,
-            status="published",
-            frame_count=frame_count,
-            published_sha256=published_sha256,
-        )
+        self._set_pair_fields(key, status="published", frame_count=len(frames))
         self._clear_pair_notification(key, frame_date, camera)
-        self._maybe_prune(
-            frame_date,
-            camera,
-            frames,
-            today,
-            mount_ready,
-            published_sha256,
-        )
+        if self._mount_ready():
+            self._delete_encoded_inputs(key, self._dest_path(frame_date, camera), frames)
 
     def _mark_waiting(
         self,
@@ -604,36 +557,6 @@ class Worker:
             message,
         )
 
-    def _maybe_prune(
-        self,
-        frame_date: date,
-        camera: str,
-        frames: list[Frame],
-        today: date,
-        mount_ready: bool,
-        published_sha256: str | None,
-    ) -> None:
-        destination = self._dest_path(frame_date, camera)
-        if self.settings.delete_frames_after_video:
-            if mount_ready and self._mount_ready():
-                self._delete_encoded_inputs(self._pair_key(frame_date, camera), destination, frames)
-            return
-        if not (self.settings.prune_frames and mount_ready and frames and published_sha256):
-            return
-        if (today - frame_date).days <= self.settings.retention_days:
-            return
-
-        if not self._mount_ready():
-            return
-        deleted = prune_frames(self.ffprobe_bin, destination, frames, published_sha256)
-        if deleted:
-            _LOGGER.info(
-                "Pruned %s frames for %s %s",
-                deleted,
-                frame_date.isoformat(),
-                camera,
-            )
-
     def _delete_encoded_inputs(self, key: str, video: Path, frames: list[Frame]) -> None:
         if not self.settings.delete_frames_after_video or not frames:
             return
@@ -658,7 +581,7 @@ class Worker:
         self._save_if_dirty()
         if self._dirty:
             return
-        deleted = prune_frames(self.ffprobe_bin, video, covered, checksum, expected_frames=count)
+        deleted = delete_verified_frames(self.ffprobe_bin, video, covered, checksum, expected_frames=count)
         if deleted:
             _LOGGER.info("Removed %s source JPEGs after verifying %s", deleted, video.name)
         if deleted == len(covered):

@@ -51,16 +51,15 @@ def main() -> int:
     _LOGGER.info("Video retention per camera: %s", settings.video_retention_days or "unlimited")
     _LOGGER.info(
         "Configuration: output_mode=%s mount=%s fps=%s min_frames=%s max_width=%s video_codec=%s video_crf=%s "
-        "retention_days=%s prune_frames=%s scan_interval_minutes=%s",
+        "delete_frames_after_video=%s scan_interval_minutes=%s",
         settings.output_mode,
-        settings.media_mount_name,
+        settings.media_mount_name or "(none)",
         settings.fps,
         settings.min_frames,
         settings.max_width,
         settings.video_codec,
         settings.video_crf,
-        settings.retention_days,
-        settings.prune_frames,
+        settings.delete_frames_after_video,
         settings.scan_interval_minutes,
     )
 

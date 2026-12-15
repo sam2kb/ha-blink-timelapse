@@ -70,12 +70,13 @@ class FakeHomeAssistant:
 
 def make_settings(tmp_path: Path, **overrides) -> Settings:
     values = {
-        "media_mount_name": "truenas",
+        "media_mount_name": "media_share",
+        "output_mode": "mount",
+        "video_codec": "h264",
         "fps": 10,
         "min_frames": 3,
         "max_width": 1280,
-        "retention_days": 7,
-        "prune_frames": False,
+        "delete_frames_after_video": False,
         "scan_interval_minutes": 5,
         "encode_timeout_seconds": 60,
         "log_level": "info",

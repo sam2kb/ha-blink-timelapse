@@ -1,5 +1,5 @@
 name: "Blink Time-Lapse"
-version: "0.3.1"
+version: "1.0.0"
 slug: "blink_timelapse"
 description: "Capture Blink snapshots and turn each completed day into a time-lapse."
 arch:
@@ -18,17 +18,15 @@ homeassistant_api: true
 options:
   capture_cameras: []
   capture_interval_minutes: 10
-  output_mode: "mount"
-  media_mount_name: "truenas"
+  output_mode: "local"
+  media_mount_name: ""
   fps: 10
   min_frames: 12
   max_width: 0
-  video_codec: "h264"
+  video_codec: "h265"
   video_crf: 14
   video_retention_days: 30
-  delete_frames_after_video: false
-  retention_days: 7
-  prune_frames: false
+  delete_frames_after_video: true
   scan_interval_minutes: 5
   encode_timeout_seconds: 120
   log_level: "info"
@@ -37,7 +35,7 @@ schema:
     - 'match(^camera\.[a-z0-9_]+$)'
   capture_interval_minutes: "int(1,60)"
   output_mode: "list(local|mount)"
-  media_mount_name: "match(^[A-Za-z0-9_]+$)"
+  media_mount_name: "match(^[A-Za-z0-9_]*$)"
   fps: "int(1,60)"
   min_frames: "int(1,100000)"
   max_width: "int(0,3840)"
@@ -45,8 +43,6 @@ schema:
   video_crf: "int(1,51)"
   video_retention_days: "int(0,3650)"
   delete_frames_after_video: "bool"
-  retention_days: "int(1,3650)"
-  prune_frames: "bool"
   scan_interval_minutes: "int(1,1440)"
   encode_timeout_seconds: "int(10,3600)"
   log_level: "list(debug|info|warning|error)"

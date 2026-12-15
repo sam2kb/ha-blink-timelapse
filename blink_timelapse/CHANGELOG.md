@@ -1,13 +1,8 @@
 # Changelog
 
-## 0.3.1
+## 1.0.0
 
-- Keep the newest 30 daily videos per camera by default. Older videos rotate after a verified save. Set retention to 0 to keep all videos.
-- Add a quick-install button to the README.
-
-## 0.3.0
-
-- Added H.265 MP4 output alongside H.264, with native resolution and configurable CRF.
-- New snapshots use per-camera folders. The worker still reads the previous flat folder.
-- Optional cleanup removes source JPEGs once the corresponding local or published video is verified.
-- Added updated artwork and installation instructions.
+- Capture Blink snapshots through Home Assistant and organize them by camera.
+- Produce daily MP4s at native resolution. H.265 is the default, with H.264 available for wider playback support.
+- Keep the latest 30 daily videos per camera and remove source JPEGs after video verification.
+- Save videos in Home Assistant Media by default. Network publishing is available for any configured Media share.

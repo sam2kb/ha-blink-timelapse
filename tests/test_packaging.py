@@ -80,11 +80,14 @@ class PackagingTests(unittest.TestCase):
             width, height = struct.unpack(">II", data[16:24])
             self.assertEqual((width, height), expected)
 
-    def test_capture_and_cleanup_are_opt_in(self) -> None:
+    def test_defaults_use_local_h265_and_verified_cleanup(self) -> None:
         config = yaml.safe_load((APP_DIR / "config.yaml").read_text(encoding="utf-8"))
         self.assertEqual(config["options"]["capture_cameras"], [])
-        self.assertFalse(config["options"]["delete_frames_after_video"])
-        self.assertEqual(config["options"]["video_codec"], "h264")
+        self.assertTrue(config["options"]["delete_frames_after_video"])
+        self.assertEqual(config["options"]["video_codec"], "h265")
+        self.assertEqual(config["options"]["video_retention_days"], 30)
+        self.assertEqual(config["options"]["output_mode"], "local")
+        self.assertEqual(config["options"]["media_mount_name"], "")
 
     def test_no_old_shell_command_automation(self) -> None:
         self.assertFalse(
