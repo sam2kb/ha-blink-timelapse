@@ -19,7 +19,7 @@ configuration:
     description: "Minimum number of JPEGs needed to encode a completed day."
   max_width:
     name: "Maximum video width"
-    description: "Enter 0 for native resolution, or an even width from 16 to 3840."
+    description: "Enter 0 for native resolution. Other values are rounded down to an even width, with a minimum of 16 pixels."
   video_codec:
     name: "Video codec"
     description: "H.265 is the default and requires HEVC playback support. Choose H.264 for wider compatibility."

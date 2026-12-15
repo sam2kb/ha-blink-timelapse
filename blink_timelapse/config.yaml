@@ -1,5 +1,5 @@
 name: "Blink Time-Lapse"
-version: "1.0.0"
+version: "1.0.1"
 slug: "blink_timelapse"
 description: "Capture Blink snapshots and turn each completed day into a time-lapse."
 arch:

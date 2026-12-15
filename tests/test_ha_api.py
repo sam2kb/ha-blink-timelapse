@@ -6,7 +6,7 @@ import threading
 import unittest
 
 import helpers
-from app.ha_api import HomeAssistantClient
+from app.ha_api import HomeAssistantClient, HomeAssistantHttpError
 
 
 class HomeAssistantClientTests(unittest.TestCase):
@@ -35,6 +35,8 @@ class HomeAssistantClientTests(unittest.TestCase):
                     self._send_json({"state": "idle"})
                 elif self.path == "/api/states/camera.missing":
                     self._send_json({"message": "not found"}, 404)
+                elif self.path == "/api/states/camera.unauthorized":
+                    self._send_json({"message": "unauthorized"}, 401)
                 else:
                     self._send_json({"message": "not found"}, 404)
 
@@ -72,6 +74,9 @@ class HomeAssistantClientTests(unittest.TestCase):
         )
         self.assertEqual(client.get_entity_state("camera.blink_front"), "idle")
         self.assertIsNone(client.get_entity_state("camera.missing"))
+        with self.assertRaises(HomeAssistantHttpError) as error:
+            client.get_entity_state("camera.unauthorized")
+        self.assertEqual(error.exception.status_code, 401)
         self.assertTrue(client.trigger_camera("camera.blink_front"))
         self.assertTrue(client.save_snapshot("camera.blink_front", "/media/snapshot.jpg"))
         posted = {path: body for method, path, _, body in records if method == "POST"}

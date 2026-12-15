@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+## 1.0.1 (2026-12-15)
+
+- Alert after two consecutive missed capture rounds and retry unexpected capture failures.
+- Retry partial-day alerts after the camera or Home Assistant becomes available.
+- Skip repeat checks of verified videos. Recheck files that change and rebuild damaged copies when source frames are available.
+- Accept all video widths supported by the configuration UI.
+- Use a rounded pill-shaped logo on the app page.
+
 ## 1.0.0
 
 - Capture Blink snapshots through Home Assistant and organize them by camera.

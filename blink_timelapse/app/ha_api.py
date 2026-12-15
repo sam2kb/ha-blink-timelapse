@@ -72,6 +72,7 @@ class HomeAssistantClient:
             with urllib.request.urlopen(request, timeout=timeout or self.timeout) as response:
                 body = response.read()
         except urllib.error.HTTPError as exc:
+            exc.close()
             raise HomeAssistantHttpError(
                 exc.code, f"HTTP {exc.code} for {method} {path}"
             ) from exc
@@ -112,15 +113,12 @@ class HomeAssistantClient:
         try:
             state = self._request("GET", f"/states/{safe_entity_id}")
         except HomeAssistantHttpError as exc:
-            if exc.status_code != 404:
-                _LOGGER.debug("Could not read state for %s: %s", entity_id, exc)
-            return None
-        except HomeAssistantApiError as exc:
-            _LOGGER.debug("Could not read state for %s: %s", entity_id, exc)
-            return None
+            if exc.status_code == 404:
+                return None
+            raise
         if isinstance(state, dict) and isinstance(state.get("state"), str):
             return state["state"]
-        return None
+        raise HomeAssistantApiError(f"Invalid state response for {entity_id}")
 
     def _call_service(
         self, service: str, data: dict[str, Any], *, timeout: float | None = None

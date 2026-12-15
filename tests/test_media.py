@@ -66,7 +66,7 @@ class ScanAndMountTests(unittest.TestCase):
     def test_native_dimensions_and_optional_width_cap(self) -> None:
         for size, max_width, expected in (
             ("1920x1080", 0, (1920, 1080)),
-            ("1920x1080", 1280, (1280, 720)),
+            ("1920x1080", 1281, (1280, 720)),
             ("65x49", 0, (66, 50)),
         ):
             with self.subTest(size=size, max_width=max_width):
@@ -83,7 +83,7 @@ class ScanAndMountTests(unittest.TestCase):
 
     @unittest.skipUnless(helpers.FFMPEG and helpers.FFPROBE, "FFmpeg tools are required")
     def test_h265_is_verified_as_hevc(self) -> None:
-        settings = helpers.make_settings(self.tmp, video_codec="h265")
+        settings = helpers.make_settings(self.tmp, video_codec="h265", max_width=1)
         helpers.make_frames(settings, helpers.YESTERDAY, "blink_front", 3)
         date_and_camera = (helpers.YESTERDAY, "blink_front")
         frames = scan_completed_frames(settings.frames_dir, helpers.TODAY)[date_and_camera]
@@ -91,9 +91,9 @@ class ScanAndMountTests(unittest.TestCase):
             settings, helpers.YESTERDAY.isoformat(), "blink_front", frames,
             helpers.FFMPEG, helpers.FFPROBE,
         )
-        self.assertIsNotNone(
-            probe_video(helpers.FFPROBE, path, expected_frames=3, expected_codec="hevc")
-        )
+        video = probe_video(helpers.FFPROBE, path, expected_frames=3, expected_codec="hevc")
+        self.assertIsNotNone(video)
+        self.assertEqual((video.width, video.height), (16, 16))
         self.assertIsNone(probe_video(helpers.FFPROBE, path, expected_codec="h264"))
 
     def test_mount_check_rejects_plain_directory(self) -> None:

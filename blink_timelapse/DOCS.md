@@ -6,6 +6,8 @@ Add Blink camera entity IDs to **Blink camera entities** in the order you want t
 
 During a capture round the app skips unavailable cameras, requests a still, and saves it without recompressing the JPEG. It waits five seconds before saving each still and thirty seconds between camera requests. If a round is still running when the next one is due, the app skips that interval.
 
+Two consecutive missed captures for a camera raise a Home Assistant notification. The app retries failed rounds on schedule and dismisses the alert after recovery. Check the app log if Home Assistant is unreachable.
+
 Start with about one minute per active camera. Set 10 minutes for 10 cameras, for example. The 30-second stagger and five-second still delay leave part of that minute for the camera and Blink service to respond. Increase the interval if rounds skip, requests fail, or you want longer battery life. This is a scheduling guideline. [Home Assistant's Blink integration](https://www.home-assistant.io/integrations/blink/#configuration)
 
 New stills use `/media/blink_timelapse/frames/<camera>/YYYYMMDD_<epoch>.jpg`. The folder name is the entity ID without `camera.`.
@@ -39,7 +41,7 @@ The app keeps the latest 30 days with a finished video for each camera. Saving a
 | Media mount name | Blank | Required only in mount mode. Use the name configured in Home Assistant Storage. |
 | Playback speed | 10 fps | Number of snapshots shown per second |
 | Minimum frames | 12 | Smallest full-day frame count to encode |
-| Maximum video width | 0 | Keep native resolution, or set an even width limit from 16 to 3840 |
+| Maximum video width | 0 | Keep native resolution, or set a limit up to 3840. Odd limits round down to an even width, with a minimum of 16 pixels. |
 | Video codec | H.265 | Choose H.264 for broader playback support. |
 | Video quality (CRF) | 14 | Lower values retain more detail |
 | Daily videos to keep per camera | 30 | Number of saved daily videos per camera. Use 0 for unlimited retention. |

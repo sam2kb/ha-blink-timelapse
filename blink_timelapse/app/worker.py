@@ -10,15 +10,16 @@ from pathlib import Path
 import threading
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
+from .ha_api import HomeAssistantApiError
 from .media import (
     Frame,
     MediaError,
     daily_videos,
+    delete_verified_frames,
     encode_video,
-    frame_identity,
+    file_identity,
     mount_is_live,
     probe_video,
-    delete_verified_frames,
     publish_video,
     scan_completed_frames,
     scan_completed_local_finals,
@@ -216,34 +217,36 @@ class Worker:
 
         key = self._pair_key(frame_date, camera)
         frame_count = len(frames)
-        state_pairs = self._state["pairs"]
-        entry = state_pairs.get(key)
+        entry = self._state["pairs"].get(key, {})
         local_path = self._local_path(frame_date, camera)
         dest_path = self._dest_path(frame_date, camera)
         local_exists = local_path.is_file()
 
         if (
-            entry
-            and entry.get("status") == "published"
+            entry.get("status") == "published"
             and entry.get("frame_count") == frame_count
             and self.settings.output_mode == "mount"
             and not local_exists
-            and (not mount_ready or dest_path.is_file())
+            and not mount_ready
         ):
             self._clear_pair_notification(key, frame_date, camera)
-            if mount_ready and self._mount_ready():
-                self._delete_encoded_inputs(key, dest_path, frames)
             return
 
         if (
-            entry
-            and entry.get("status") == "skipped"
+            entry.get("status") == "skipped"
             and entry.get("frame_count") == frame_count
             and frame_count < self.settings.min_frames
         ):
+            self._mark_skipped(key, frame_date, camera, frame_count)
             return
 
-        local_valid = local_exists and probe_video(self.ffprobe_bin, local_path) is not None
+        local_identity = file_identity(local_path, include_change_time=True) if local_exists else None
+        local_cached = (
+            local_identity is not None and entry.get("local_video") == local_identity
+        )
+        local_valid = local_exists and (
+            local_cached or probe_video(self.ffprobe_bin, local_path) is not None
+        )
 
         if local_exists and not local_valid:
             _LOGGER.warning(
@@ -262,29 +265,31 @@ class Worker:
                     dest_path,
                     frames,
                 )
+            elif self.settings.output_mode == "local":
+                self._mark_local_saved(key, frame_date, camera, frames, local_identity)
             else:
                 self._mark_waiting(key, frame_date, camera, frame_count)
-                if self.settings.output_mode == "local":
-                    self._delete_encoded_inputs(key, local_path, frames)
             return
 
-        if mount_ready and probe_video(self.ffprobe_bin, dest_path) is not None:
-            _LOGGER.info(
-                "Destination already has a valid video for %s %s",
-                date_iso,
-                camera,
+        if mount_ready:
+            dest_identity = file_identity(dest_path, include_change_time=True)
+            dest_cached = (
+                dest_identity is not None and entry.get("published_video") == dest_identity
             )
-            if local_exists:
-                self._remove_invalid_local(local_path)
-            self._mark_published(key, frame_date, camera, frames)
-            return
+            if dest_cached or probe_video(self.ffprobe_bin, dest_path) is not None:
+                if not dest_cached:
+                    _LOGGER.info("Destination already has a valid video for %s %s", date_iso, camera)
+                if local_exists:
+                    self._remove_invalid_local(local_path)
+                self._mark_published(key, frame_date, camera, frames, dest_identity)
+                return
 
         if frame_count >= self.settings.min_frames and frames:
             inputs = {}
             if self.settings.delete_frames_after_video:
                 for frame in frames:
                     name = frame.path.relative_to(self.settings.frames_dir).as_posix()
-                    inputs[name] = frame_identity(frame.path)
+                    inputs[name] = file_identity(frame.path)
             try:
                 encode_video(
                     self.settings,
@@ -333,10 +338,11 @@ class Worker:
                     dest_path,
                     frames,
                 )
+            elif self.settings.output_mode == "local":
+                identity = file_identity(local_path, include_change_time=True)
+                self._mark_local_saved(key, frame_date, camera, frames, identity)
             else:
                 self._mark_waiting(key, frame_date, camera, frame_count)
-                if self.settings.output_mode == "local":
-                    self._delete_encoded_inputs(key, local_path, frames)
             return
 
         if frame_count > 0:
@@ -396,7 +402,8 @@ class Worker:
             camera,
             outcome.status,
         )
-        self._mark_published(key, frame_date, camera, frames)
+        identity = file_identity(dest_path, include_change_time=True)
+        self._mark_published(key, frame_date, camera, frames, identity)
 
     def _rotation_key(self, camera: str) -> str:
         root = "local" if self.settings.output_mode == "local" else self.settings.media_mount_name
@@ -480,12 +487,32 @@ class Worker:
         self._dirty = True
 
     def _mark_published(
-        self, key: str, frame_date: date, camera: str, frames: list[Frame]
+        self, key: str, frame_date: date, camera: str, frames: list[Frame],
+        identity: list[int] | None,
     ) -> None:
-        self._set_pair_fields(key, status="published", frame_count=len(frames))
+        video = self._dest_path(frame_date, camera)
+        self._set_pair_fields(
+            key,
+            status="published",
+            frame_count=len(frames),
+            published_video=identity,
+        )
         self._clear_pair_notification(key, frame_date, camera)
         if self._mount_ready():
-            self._delete_encoded_inputs(key, self._dest_path(frame_date, camera), frames)
+            self._delete_encoded_inputs(key, video, frames)
+
+    def _mark_local_saved(
+        self, key: str, frame_date: date, camera: str, frames: list[Frame],
+        identity: list[int] | None,
+    ) -> None:
+        self._set_pair_fields(
+            key,
+            status="saved",
+            frame_count=len(frames),
+            local_video=identity,
+        )
+        self._clear_pair_notification(key, frame_date, camera)
+        self._delete_encoded_inputs(key, self._local_path(frame_date, camera), frames)
 
     def _mark_waiting(
         self,
@@ -508,11 +535,13 @@ class Worker:
         camera: str,
         frame_count: int,
     ) -> None:
-        self._set_pair_fields(
+        entry = self._set_pair_fields(
             key,
             status="skipped",
             frame_count=frame_count,
         )
+        if entry.get("notified_kind") == "skipped":
+            return
         if self._camera_is_active(camera):
             message = (
                 f"Camera {camera} captured {frame_count} usable frames for "
@@ -573,7 +602,7 @@ class Worker:
         for frame in frames:
             name = frame.path.relative_to(self.settings.frames_dir).as_posix()
             identity = source.get(name)
-            if identity is not None and identity == frame_identity(frame.path):
+            if identity is not None and identity == file_identity(frame.path):
                 covered.append(frame)
         if not covered:
             return
@@ -590,7 +619,11 @@ class Worker:
     def _camera_is_active(self, camera: str) -> bool:
         if not self.ha.enabled:
             return False
-        state = self.ha.get_entity_state(f"camera.{camera}")
+        try:
+            state = self.ha.get_entity_state(f"camera.{camera}")
+        except HomeAssistantApiError as exc:
+            _LOGGER.debug("Could not read state for camera.%s: %s", camera, exc)
+            return False
         return state not in (None, "unavailable", "unknown")
 
     def _set_pair_fields(self, key: str, **fields) -> dict:

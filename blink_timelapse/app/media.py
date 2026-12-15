@@ -227,7 +227,7 @@ def probe_video(
     except (FileNotFoundError, subprocess.TimeoutExpired, OSError) as exc:
         _LOGGER.debug("ffprobe failed for %s: %s", path, exc)
         return None
-    if result.returncode != 0:
+    if result.returncode != 0 or (result.stderr or "").strip():
         _LOGGER.debug(
             "ffprobe rejected %s: %s",
             path,
@@ -307,9 +307,11 @@ def encode_video(
                         raise MediaError("could not stage frame files") from exc
 
             temp_output = temp_dir / "output.mp4"
-            width = f"min({settings.max_width},iw)" if settings.max_width else "iw"
+            max_width = settings.effective_max_width
+            width = f"min({max_width},iw)" if max_width else "iw"
             encoder, codec = VIDEO_ENCODERS[settings.video_codec]
             codec_options = ["-tag:v", "hvc1"] if settings.video_codec == "h265" else []
+            minimum_dimension = 16 if settings.video_codec == "h265" else 2
             command = [
                 ffmpeg_bin,
                 "-y",
@@ -327,7 +329,8 @@ def encode_video(
                 (
                     f"scale=w='{width}':h=-1:flags=lanczos:"
                     "out_color_matrix=bt709:out_range=tv,format=yuv420p,"
-                    "pad=ceil(iw/2)*2:ceil(ih/2)*2"
+                    f"pad='max({minimum_dimension},ceil(iw/2)*2)':"
+                    f"'max({minimum_dimension},ceil(ih/2)*2)'"
                 ),
                 "-pix_fmt",
                 "yuv420p",
@@ -382,7 +385,7 @@ def encode_video(
                     temp_output,
                     expected_frames=len(ordered_frames),
                     expected_codec=codec,
-                    max_width=settings.max_width or None,
+                    max_width=max_width or None,
                 )
                 is None
             ):
@@ -491,14 +494,17 @@ def _remove_local(local_path: Path) -> bool:
         return False
 
 
-def frame_identity(path: Path) -> list[int] | None:
+def file_identity(path: Path, *, include_change_time: bool = False) -> list[int] | None:
     try:
         info = path.stat(follow_symlinks=False)
     except OSError:
         return None
     if not stat.S_ISREG(info.st_mode):
         return None
-    return [info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns]
+    identity = [info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns]
+    if include_change_time:
+        identity.append(info.st_ctime_ns)
+    return identity
 
 
 def delete_verified_frames(

@@ -115,6 +115,12 @@ class Settings:
     def dest_root(self) -> Path:
         return self.mount_root / "blink_timelapse"
 
+    @property
+    def effective_max_width(self) -> int:
+        if not self.max_width:
+            return 0
+        return max(16, self.max_width - self.max_width % 2)
+
     def validate(self) -> None:
         if any(
             not isinstance(camera, str) or not _CAMERA_ENTITY_RE.fullmatch(camera)
@@ -139,8 +145,8 @@ class Settings:
             raise ValueError("Option 'fps' must be between 1 and 60")
         if not 1 <= self.min_frames <= 100000:
             raise ValueError("Option 'min_frames' must be between 1 and 100000")
-        if self.max_width and (not 16 <= self.max_width <= 3840 or self.max_width % 2):
-            raise ValueError("Option 'max_width' must be 0 or an even number from 16 to 3840")
+        if not 0 <= self.max_width <= 3840:
+            raise ValueError("Option 'max_width' must be between 0 and 3840")
         if self.video_codec not in ("h264", "h265"):
             raise ValueError("Option 'video_codec' must be h264 or h265")
         if not 1 <= self.video_crf <= 51:

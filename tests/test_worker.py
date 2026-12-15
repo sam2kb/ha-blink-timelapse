@@ -88,6 +88,21 @@ class WorkerTests(unittest.TestCase):
         self.assertEqual(list(self.settings.out_dir.iterdir()), [])
         self.assertEqual(self.ha.notifications, [])
 
+    def test_partial_day_alert_retries_after_camera_and_api_recover(self) -> None:
+        helpers.make_frames(self.settings, helpers.YESTERDAY, "blink_back", 1)
+        self.ha.states["camera.blink_back"] = "unavailable"
+        self.worker.run_once(now=helpers.NOW)
+        self.assertEqual(self.ha.notifications, [])
+
+        self.ha.states["camera.blink_back"] = "idle"
+        with patch.object(self.ha, "create_notification", return_value=False) as notify:
+            self.worker.run_once(now=helpers.NOW)
+        notify.assert_called_once()
+        self.worker.run_once(now=helpers.NOW)
+        self.worker.run_once(now=helpers.NOW)
+        self.assertEqual(len(self.ha.notifications), 1)
+        self.assertIn("blink_back", self.ha.notifications[0]["id"])
+
     def test_zero_byte_frames_are_ignored(self) -> None:
         helpers.make_frames(self.settings, helpers.YESTERDAY, "blink_front", 3)
         helpers.add_zero_byte_frame(
@@ -249,6 +264,36 @@ class WorkerTests(unittest.TestCase):
 
         self.worker.run_once(now=helpers.NOW)
         self.assertIsNotNone(probe_video(helpers.FFPROBE, destination))
+
+    def test_local_video_is_not_probed_again_until_it_changes(self) -> None:
+        settings = helpers.make_settings(self.tmp, output_mode="local")
+        helpers.make_frames(settings, helpers.YESTERDAY, "blink_front", 3)
+        helpers.make_worker(settings, self.ha).run_once(now=helpers.NOW)
+        video = self._local(helpers.YESTERDAY, "blink_front")
+        original = video.read_bytes()
+
+        worker = helpers.make_worker(settings, self.ha)
+        with patch("app.worker.probe_video", wraps=probe_video) as probe:
+            worker.run_once(now=helpers.NOW)
+            probe.assert_not_called()
+            video.write_bytes(original[:len(original) // 2])
+            worker.run_once(now=helpers.NOW)
+            probe.assert_called_once()
+        self.assertIsNotNone(probe_video(helpers.FFPROBE, video, expected_frames=3))
+
+    def test_recovers_truncated_published_video_from_retained_frames(self) -> None:
+        helpers.make_frames(self.settings, helpers.YESTERDAY, "blink_front", 3)
+        self.worker.run_once(now=helpers.NOW)
+        destination = self._dest(helpers.YESTERDAY, "blink_front")
+        original = destination.read_bytes()
+        with patch("app.worker.probe_video", wraps=probe_video) as probe:
+            self.worker.run_once(now=helpers.NOW)
+            probe.assert_not_called()
+        destination.write_bytes(original[:len(original) // 2])
+
+        self.worker.run_once(now=helpers.NOW)
+
+        self.assertIsNotNone(probe_video(helpers.FFPROBE, destination, expected_frames=3))
 
     def test_different_video_preserves_both_copies_and_frames(self) -> None:
         old_date = helpers.TODAY - timedelta(days=10)
